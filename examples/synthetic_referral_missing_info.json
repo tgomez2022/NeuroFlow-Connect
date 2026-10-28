@@ -1,0 +1,11 @@
+{
+  "referral_id": "SYN-EEG-0002",
+  "is_synthetic": true,
+  "study_type": "routine_eeg",
+  "ordering_provider_role": "primary_care_clinician",
+  "reason_for_referral": "Synthetic demonstration of missing-information handling",
+  "consent_status": "",
+  "contact_status": "unverified",
+  "requested_action": "coordinate_referral"
+}
+
