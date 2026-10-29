@@ -15,7 +15,6 @@ DEMO_SCHEMA_VERSION = "demo-schema-v1"
 
 REQUIRED_FIELDS = (
     "referral_id",
-    "is_synthetic",
     "study_type",
     "ordering_provider_role",
     "reason_for_referral",
@@ -83,7 +82,12 @@ def process_referral(referral: Mapping[str, Any]) -> dict[str, Any]:
         )
         rule_ids.append("NF-SCOPE-001")
 
-    requested_action = str(data.get("requested_action") or "coordinate_referral")
+    _raw_action = data.get("requested_action")
+    requested_action = (
+        _raw_action.strip().lower()
+        if isinstance(_raw_action, str) and _raw_action.strip()
+        else "coordinate_referral"
+    )
     if requested_action in UNSUPPORTED_ACTIONS:
         alerts.append(
             {
@@ -94,7 +98,7 @@ def process_referral(referral: Mapping[str, Any]) -> dict[str, Any]:
         )
         rule_ids.append("NF-SAFE-002")
 
-    if data.get("consent_status") == "confirmed" and data.get("consent_withdrawn") is True:
+    if data.get("consent_withdrawn") is True:
         alerts.append(
             {
                 "severity": "stop",
@@ -158,7 +162,15 @@ def apply_human_review(
     reviewer: str,
     note: str,
 ) -> tuple[dict[str, Any], dict[str, Any]]:
-    """Apply a qualified-human decision and return a redacted audit event."""
+    """Apply a qualified-human decision and return a redacted audit event.
+
+    The ``edit`` decision on an ``escalation_required`` case is intentionally
+    allowed: a human reviewer may correct a consent conflict or an unsupported
+    field and resubmit.  It is the reviewer's responsibility to ensure the
+    amended referral resolves the underlying stop condition before the next
+    call to ``process_referral``.  For ``NON_SYNTHETIC_DATA`` stops there is
+    no valid edit path; the reviewer must escalate or reject.
+    """
 
     normalized_decision = decision.strip().lower()
     if normalized_decision not in REVIEW_DECISIONS:
@@ -170,6 +182,11 @@ def apply_human_review(
 
     package = deepcopy(dict(review_package))
     system_status = str(package.get("status") or "unknown")
+
+    if system_status.startswith("human_"):
+        raise ValueError(
+            "this review package has already been closed and cannot be reviewed again"
+        )
 
     if system_status == "escalation_required" and normalized_decision == "approve":
         raise ValueError("an escalation-required case cannot be approved in this prototype")
